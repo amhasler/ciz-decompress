@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8">
+<h1>Upload Video → S3</h1>
+<form id="uploader">
+  <input type="file" id="file" accept="video/*" required />
+  <input type="text" id="projectId" value="test" required />
+  <button type="submit">Upload</button>
+</form>
+<div id="status"></div>
+<script>
+const statusEl = document.getElementById('status');
+document.getElementById('uploader').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const file = document.getElementById('file').files[0];
+  const projectId = document.getElementById('projectId').value;
+  const ct = file.type || 'application/octet-stream';
+  const presign = await fetch(`/api/presign?project_id=${encodeURIComponent(projectId)}&filename=${encodeURIComponent(file.name)}&content_type=${encodeURIComponent(ct)}`).then(r=>r.json());
+  const formData = new FormData();
+  Object.entries(presign.fields).forEach(([k,v]) => formData.append(k, v));
+  formData.append('Content-Type', ct);
+  const key = presign.key_template.replace('${filename}', file.name);
+  formData.append('key', key);
+  formData.append('file', file);
+  const resp = await fetch(presign.url, { method: 'POST', body: formData });
+  if (!resp.ok) { statusEl.textContent = 'Upload failed'; return; }
+  await fetch(`/api/ingest-callback?project_id=${encodeURIComponent(projectId)}&key=${encodeURIComponent(key)}`, { method: 'POST' });
+  statusEl.textContent = 'Uploaded. Processing…';
+});
+</script>
